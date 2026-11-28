@@ -1,0 +1,18 @@
+{
+  "name": "sknm",
+  "description": "Set up and run cell-based electrophysiology simulations with sknm: it checks the environment, asks what you want to measure, proposes the model variant, network and membrane model, and builds and checks the simulation",
+  "author": {
+    "name": "Henrik Finsberg"
+  },
+  "homepage": "https://computationalphysiology.github.io/sknm",
+  "repository": "https://github.com/ComputationalPhysiology/sknm",
+  "license": "MIT",
+  "keywords": [
+    "cardiac",
+    "electrophysiology",
+    "cell-network",
+    "gap-junction",
+    "kirchhoff-network-model",
+    "conduction-velocity"
+  ]
+}

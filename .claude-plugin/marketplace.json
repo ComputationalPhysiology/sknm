@@ -1,0 +1,16 @@
+{
+  "name": "sknm",
+  "owner": {
+    "name": "Henrik Finsberg"
+  },
+  "metadata": {
+    "description": "Agent skill for sknm, cell-based (Kirchhoff network) cardiac and islet electrophysiology"
+  },
+  "plugins": [
+    {
+      "name": "sknm",
+      "source": "./plugins/sknm",
+      "description": "Set up, run and check cell-network electrophysiology simulations with sknm (KNM, SKNM, SKNM(u_e=0))"
+    }
+  ]
+}
