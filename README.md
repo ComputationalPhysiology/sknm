@@ -29,6 +29,21 @@ Two membrane models ship: `base_model_IM`, an hiPSC-CM model, and `PBM`, the pha
 model of the pancreatic β cell. Both are generated from the `.ode` sources in the repository
 root and checked against the authors' C++ elementwise.
 
+### AI agent skill
+
+sknm ships an [agent skill](https://agentskills.io) that helps you set up cell-network
+simulations: it checks your environment, asks what you want to measure (cell type, network, model
+variant), proposes alternatives, and builds and checks the simulation.
+
+- **Claude Code:** `/plugin marketplace add ComputationalPhysiology/sknm` then
+  `/plugin install sknm@sknm`
+- **Other agents** (Codex, Gemini CLI, GitHub Copilot, Cursor, OpenCode, ...):
+  `npx skills add ComputationalPhysiology/sknm --skill sknm-simulation`
+- **Manually:** copy [`plugins/sknm/skills/sknm-simulation`](https://github.com/ComputationalPhysiology/sknm/tree/main/plugins/sknm/skills/sknm-simulation)
+  into your agent's skills directory (e.g. `~/.claude/skills/`).
+
+See the section "Using sknm with an AI agent" below.
+
 ## Usage
 
 Every dimensional argument carries a unit; a bare number is refused. This reproduces the
@@ -133,6 +148,37 @@ pre-commit run --all-files  # ruff lint, ruff format, mypy
 ```
 
 Requires Python 3.11 or newer.
+
+The agent skill in `plugins/sknm/skills/sknm-simulation/` names sknm's API (functions, keyword
+arguments, presets, membrane parameters), the example scripts and their environment variables;
+update it when you add, rename or remove one, as `tests/test_agent_skill.py` fails on stale
+names. The plugin has no version on purpose: installs follow the repository's commits, so a
+release needs no change to it.
+
+## Using sknm with an AI agent
+
+The `sknm-simulation` skill (installed as above) turns a coding agent into a guide for
+cell-network simulations. It
+
+- checks that sknm is installed, and what else the plan needs (gotranx for your own membrane
+  model, dolfinx and fenicsx-beat for a continuum comparison);
+- asks you, one question at a time, about your goal, the cell type and membrane model (bundled,
+  from odezoo, or your own `.ode`), the network, the model variant and what to measure;
+- proposes alternatives with their trade-offs (KNM, SKNM or SKNM(uₑ=0); a preset or your own
+  network; the membrane scheme; direct or iterative solver) and recommends one;
+- writes the simulation as a script, checks that the wave activates, that the result is converged
+  in `dt` and matches the paper where it should, and hands over the numbers;
+- knows the common pitfalls (units, thresholds, capacitance, a membrane scheme that blows up,
+  conduction paths too close to an edge, the examples' cache);
+- never installs anything without asking.
+
+Describe what you want, for example
+
+> Compute the conduction velocity in a 40×40 hiPSC-CM sheet with gap junction conductance halved
+
+and the agent loads the skill on its own; or invoke it explicitly (`/sknm:sknm-simulation` in
+Claude Code, `/sknm-simulation` if you copied the folder). Update it with
+`/plugin marketplace update sknm` or `npx skills update`.
 
 ## Attribution
 
