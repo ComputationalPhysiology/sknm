@@ -6,14 +6,17 @@ from __future__ import annotations
 
 import ast
 import importlib
+import importlib.metadata
 import inspect
 import json
 import re
 import textwrap
+import typing
 from pathlib import Path
 from typing import Any
 
 import pytest
+from packaging.version import Version
 
 import sknm
 import sknm.linalg
@@ -25,6 +28,14 @@ OWNER = "ComputationalPhysiology"
 SKILL_NAME = "sknm-simulation"
 IMPORT_NAME = "sknm"
 FORBIDDEN_TOOL_NAMES = ("AskUserQuestion", "TodoWrite", "Skill tool", "Agent tool", "subagent_type")
+# One agent's tool names ("the Bash tool") and slash commands (`/plugin install`) mean nothing to
+# another agent reading the same skill.
+FORBIDDEN_PATTERNS = (
+    r"\b(?:Task|Bash|Read|Write|Edit|Grep|Glob|WebFetch|WebSearch|NotebookEdit) tool\b",
+    r"(?<![\w/.])/(?:plugin|skills|agents|mcp|hooks)\b",
+)
+# The first gotranx with every scheme the skill names (`rush_larsen_2`, `hybrid_rush_larsen_2`).
+GOTRANX_SCHEMES_SINCE = Version("2.10")
 MARKETPLACE = ROOT / ".claude-plugin" / "marketplace.json"
 # Short forms the skill writes after `from sknm import presets, analysis, units`.
 ALIASES = {
@@ -40,6 +51,17 @@ SNIPPET_NAMESPACE: dict[str, Any] = {
     **{alias: importlib.import_module(module) for alias, module in ALIASES.items()},
     "sknm": sknm,
 }
+# The example modules the skill calls into from a checkout (`bidomain.run`, `common.Setup`). The
+# test configuration puts `examples/` on the path, and both import without dolfinx.
+EXAMPLE_MODULES = ("bidomain", "common")
+SNIPPET_NAMESPACE.update({name: importlib.import_module(name) for name in EXAMPLE_MODULES})
+TRACKED_MODULES = (IMPORT_NAME, *EXAMPLE_MODULES)
+
+
+def _is_tracked(obj: Any) -> bool:
+    """Whether `obj` (a module, class or function) belongs to sknm or to an example module."""
+    name = obj.__name__ if inspect.ismodule(obj) else getattr(obj, "__module__", None) or ""
+    return name.split(".")[0] in TRACKED_MODULES
 
 
 def _marketplace() -> dict:
@@ -129,7 +151,16 @@ def test_skill_frontmatter_is_portable_and_small():
 def test_skill_portable_wording():
     text = _skill_text()
     hits = [name for name in FORBIDDEN_TOOL_NAMES if name in text]
-    assert not hits, f"agent-specific tool names in the skill: {hits}"
+    hits += [m.group(0) for pattern in FORBIDDEN_PATTERNS for m in re.finditer(pattern, text)]
+    assert not hits, f"agent-specific tool names or commands in the skill: {hits}"
+
+
+def test_skill_checks_this_checkout():
+    """The skill is read from this checkout, so the API it is checked against must be this
+    checkout's too, not another installation of sknm that happens to be importable."""
+    assert Path(sknm.__file__).resolve().is_relative_to(ROOT / "src"), (
+        f"sknm is imported from {sknm.__file__}, not from {ROOT / 'src'}; install this checkout"
+    )
 
 
 def test_skill_relative_links_resolve():
@@ -155,6 +186,11 @@ def test_skill_repo_paths_exist():
     for span in _code_spans(_skill_text()):
         names |= set(re.findall(r"(?<![\w/.-])((?:examples|tools|tests)/[\w./-]*\w)", span))
         names |= {f"examples/{s}" for s in re.findall(r"(?<![\w/])(fig\d\d_\w+\.py)", span)}
+        # The bundled models' sources at the repository root (a path such as `models/x.ode`, or
+        # `my_model.ode`, is the user's own).
+        names |= {
+            s for s in re.findall(r"(?<![\w/.-])(\w+\.ode)\b", span) if not s.startswith("my_")
+        }
     assert names, "the skill should name example scripts"
     # Folders the scripts write into (`examples/figures/`, `examples/results/`) are git-ignored
     # and need not exist in a fresh clone.
@@ -183,7 +219,7 @@ def _resolve(dotted: str) -> Any:
     head, *rest = dotted.split(".")
     if head in ALIASES:
         parts = ALIASES[head].split(".") + rest
-    elif head in SNIPPET_NAMESPACE and head != "sknm":
+    elif head in SNIPPET_NAMESPACE and head not in ("sknm", *EXAMPLE_MODULES):
         parts = ["sknm", head, *rest]
     else:
         parts = [head, *rest]
@@ -204,6 +240,8 @@ def test_skill_package_names_resolve():
     heads = "|".join(sorted(set(SNIPPET_NAMESPACE) | set(ALIASES), key=len, reverse=True))
     pattern = rf"(?<![\w/.-])((?:{heads})(?:\.[A-Za-z_]\w*)+)"
     names = {n for span in _code_spans(_skill_text()) for n in re.findall(pattern, span)}
+    # `common.py` and `bidomain.py` are file names, not attributes.
+    names = {n for n in names if not n.endswith(".py")}
     assert names, f"the skill should name {IMPORT_NAME} objects"
     bad = []
     for name in sorted(names):
@@ -222,13 +260,15 @@ def _snippets() -> list[tuple[str, ast.Module]]:
     for block in _python_blocks(text):
         out.append((block, ast.parse(block)))  # a block that does not parse fails here
     for span in _inline_code(text):
-        if "(" not in span and not span.startswith(("from ", "import ")):
-            continue
         try:
             tree = ast.parse(span)
         except SyntaxError:
             continue
-        if any(isinstance(n, (ast.Call, ast.ImportFrom, ast.Import)) for n in ast.walk(tree)):
+        # A call or an import, or an attribute read from a name such as `sim.t` or
+        # `result.u_e`; not a bare word or a dotted file name.
+        if any(isinstance(n, (ast.Call, ast.ImportFrom, ast.Import)) for n in ast.walk(tree)) or (
+            any(isinstance(n, ast.Attribute) for n in ast.walk(tree)) and not span.endswith(".py")
+        ):
             out.append((span, tree))
     return out
 
@@ -254,7 +294,7 @@ class _Checker(ast.NodeVisitor):
         self.calls = 0
 
     def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
-        if node.module and node.module.split(".")[0] == IMPORT_NAME:
+        if node.module and node.module.split(".")[0] in TRACKED_MODULES:
             module = importlib.import_module(node.module)
             for alias in node.names:
                 try:
@@ -264,19 +304,27 @@ class _Checker(ast.NodeVisitor):
 
     def visit_Import(self, node: ast.Import) -> None:
         for alias in node.names:
-            if alias.name.split(".")[0] == IMPORT_NAME:
+            if alias.name.split(".")[0] in TRACKED_MODULES:
                 self.env[alias.asname or alias.name.split(".")[0]] = importlib.import_module(
                     alias.name.split(".")[0]
                 )
 
     def visit_Assign(self, node: ast.Assign) -> None:
         self.generic_visit(node)
+        cls = None
         if isinstance(node.value, ast.Call):
             target = self._lookup(node.value.func)
             if inspect.isclass(target):
-                for t in node.targets:
-                    if isinstance(t, ast.Name):
-                        self.env[t.id] = _Instance(target)
+                cls = target
+            elif callable(target) and not isinstance(target, _Instance) and _is_tracked(target):
+                cls = _return_class(target)
+        for name in node.targets:
+            if isinstance(name, ast.Name):
+                # A name rebound to something untracked no longer means what it did.
+                if cls is None:
+                    self.env.pop(name.id, None)
+                else:
+                    self.env[name.id] = _Instance(cls)
 
     def _lookup(self, node: ast.AST) -> Any:
         if isinstance(node, ast.Name):
@@ -286,11 +334,13 @@ class _Checker(ast.NodeVisitor):
             if base is None:
                 return None
             cls = base.cls if isinstance(base, _Instance) else base
-            if not getattr(cls, "__module__", getattr(cls, "__name__", "")).startswith(IMPORT_NAME):
+            if not _is_tracked(cls):
                 return None
             try:
                 return getattr(cls, node.attr)
             except AttributeError:
+                if isinstance(base, _Instance) and node.attr in _instance_fields(cls):
+                    return None  # an instance attribute, such as an array the skill reads
                 self.problems.append(f"{ast.unparse(node)}: no attribute {node.attr}")
                 return None
         return None
@@ -299,8 +349,7 @@ class _Checker(ast.NodeVisitor):
         self.generic_visit(node)
         base = self._lookup(node.value)
         if isinstance(base, _Instance) and not hasattr(base.cls, node.attr):
-            fields = getattr(base.cls, "__dataclass_fields__", {})
-            if node.attr not in fields and node.attr not in _instance_attributes(base.cls):
+            if node.attr not in _instance_fields(base.cls):
                 self.problems.append(f"{ast.unparse(node)}: {base.cls.__name__} has no {node.attr}")
 
     def visit_Call(self, node: ast.Call) -> None:
@@ -308,7 +357,7 @@ class _Checker(ast.NodeVisitor):
         target = self._lookup(node.func)
         if target is None or not callable(target) or isinstance(target, _Instance):
             return
-        if not getattr(target, "__module__", "").startswith(IMPORT_NAME):
+        if not _is_tracked(target):
             return
         self.calls += 1
         try:
@@ -330,6 +379,14 @@ class _Checker(ast.NodeVisitor):
             first = node.args[0]
             if isinstance(first, ast.Constant) and first.value not in _membrane_parameters():
                 self.problems.append(f"{ast.unparse(node)}: no membrane parameter {first.value!r}")
+        if target is getattr(sknm.Simulation, "run", None):
+            for kw in node.keywords:
+                if kw.arg == "record" and isinstance(kw.value, (ast.Tuple, ast.List)):
+                    for element in kw.value.elts:
+                        if isinstance(element, ast.Constant) and element.value not in _recordable():
+                            self.problems.append(
+                                f"{ast.unparse(node)}: cannot record {element.value!r}"
+                            )
 
 
 class _Instance:
@@ -338,12 +395,37 @@ class _Instance:
 
 
 def _instance_attributes(cls: type) -> set[str]:
-    """Attributes a class's `__init__` assigns (`self.x = ...`)."""
+    """Public attributes a class's `__init__` assigns (`self.x = ...`)."""
     try:
         source = textwrap.dedent(inspect.getsource(cls.__init__))
     except (TypeError, OSError):
         return set()
-    return set(re.findall(r"self\.(\w+)\s*[:=]", source))
+    return {n for n in re.findall(r"self\.(\w+)\s*[:=]", source) if not n.startswith("_")}
+
+
+def _instance_fields(cls: type) -> set[str]:
+    """What an instance has beyond its class's attributes: dataclass fields and attributes its
+    `__init__` assigns."""
+    return set(getattr(cls, "__dataclass_fields__", {})) | _instance_attributes(cls)
+
+
+def _return_class(function: Any) -> type | None:
+    """The tracked class a function is annotated to return (`presets.hipsc_conduction_path`
+    returns a `ConductionPath`), so that attributes of its result can be checked."""
+    try:
+        returned = typing.get_type_hints(function).get("return")
+    except Exception:  # an annotation that does not resolve outside its module
+        return None
+    return returned if inspect.isclass(returned) and _is_tracked(returned) else None
+
+
+def _recordable() -> set[str]:
+    """What `Simulation.run(record=...)` accepts with the bundled models: the membrane
+    potential, the extracellular potential, and any membrane state."""
+    names = {"v", "u_e"}
+    for module in (sknm.membrane.base_model_IM, sknm.membrane.PBM):
+        names |= set(module.state)
+    return names
 
 
 def _membrane_parameters() -> set[str]:
@@ -357,8 +439,13 @@ def _membrane_parameters() -> set[str]:
 
 
 def _scheme_names() -> set[str]:
+    """The installed gotranx's schemes. Raises `ImportError` without a gotranx recent enough
+    to have every scheme the skill names, so that an old one skips the check instead of failing
+    it."""
     import gotranx.schemes
 
+    if Version(importlib.metadata.version("gotranx")) < GOTRANX_SCHEMES_SINCE:
+        raise ImportError(f"gotranx older than {GOTRANX_SCHEMES_SINCE}")
     return {s.name for s in gotranx.schemes.Scheme}
 
 
@@ -380,7 +467,7 @@ def _check_choice(target: Any, keyword: str, value: str) -> str | None:
     elif keyword == "scheme":
         try:
             allowed = _scheme_names()
-        except ImportError:  # gotranx is in the codegen extra, not the test extra
+        except ImportError:  # no gotranx, or one without the newer schemes (Python 3.11)
             return None
     else:
         return None
@@ -402,14 +489,18 @@ def test_skill_python_uses_existing_api():
 
 
 def test_skill_scheme_names_exist():
-    """Every gotranx scheme the skill names in code (`--scheme X`, `scheme="X"`, `Scheme.X`)
-    exists in the installed gotranx (skipped without gotranx, which is in the codegen extra)."""
-    pytest.importorskip("gotranx")
+    """Every gotranx scheme the skill names in code (`--scheme X`, `scheme="X"`, `Scheme.X`, or
+    on its own, as in `rush_larsen_2`) exists in the installed gotranx (skipped without a gotranx
+    that has them all, which needs Python 3.12)."""
+    pytest.importorskip("gotranx", minversion=str(GOTRANX_SCHEMES_SINCE))
     names = set()
     for span in _code_spans(_skill_text()):
         names |= set(re.findall(r"--scheme[ =]([a-z_0-9]+)", span))
         names |= set(re.findall(r"scheme=\"([a-z_0-9]+)\"", span))
         names |= set(re.findall(r"Scheme\.([a-z_0-9]+)", span))
+    for span in _inline_code(_skill_text()):
+        if re.fullmatch(r"[a-z_0-9]*(?:rush_larsen|euler)[a-z_0-9]*", span):
+            names.add(span)
     assert names, "the skill should name gotranx schemes"
     missing = sorted(names - _scheme_names())
     assert not missing, f"unknown gotranx schemes: {missing}"
