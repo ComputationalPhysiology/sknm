@@ -120,8 +120,8 @@ Every script is fast by default: it sweeps every other point of its parameter ra
 point plotted is computed on the paper's own 40×40 sheet at its own 0.02 ms time step, so a full
 run adds markers rather than moving them. Results are cached under `examples/results/` and
 reused, so restyling a figure costs no simulation. The cache is keyed on the parameters of a run
-and cannot see that `sknm` itself has changed, so set `SKNM_EXAMPLES_NO_CACHE=1` or delete the
-directory after changing the library.
+and on `sknm`'s version, so it cannot see a change to the library's code under the same version;
+set `SKNM_EXAMPLES_NO_CACHE=1` or delete the directory after changing the library.
 
 Each script is also a page of the documentation site, so it is run both as a script and, by the
 docs build, as a notebook. A notebook's process belongs to the Jupyter kernel and its command
