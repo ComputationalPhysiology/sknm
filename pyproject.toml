@@ -43,11 +43,17 @@ Issues = "https://github.com/ComputationalPhysiology/sknm/issues"
 [project.optional-dependencies]
 # `griffe` is here as well as in `docs` because the reference generator's tests run with
 # the rest of the suite, and it is the only thing that exercises the generator.
-test = ["pytest", "pytest-cov", "griffe>=2"]
+# `gotranx` is here so that the agent skill's test can check the membrane schemes the skill names
+# against a real gotranx. 2.10 is the first release with `rush_larsen_2` and
+# `hybrid_rush_larsen_2`, and it needs Python 3.12; on 3.11 that check skips.
+test = ["pytest", "pytest-cov", "griffe>=2", "gotranx>=2.10; python_version >= '3.12'"]
 examples = ["matplotlib"]
 # Only needed to regenerate the membrane models; the generated Python is committed.
-# The committed code was produced with gotranx main@70171e8.
-codegen = ["gotranx"]
+# The committed code was produced with gotranx main@70171e8. Releases before 2.0 linearise
+# `generalized_rush_larsen` only on the immediate expression for `dV_m_dt`, which leaves V_m on a
+# forward Euler step that blows up at 0.02 ms; 2.1 is the first release with both the deep
+# linearisation and the singularity guards the committed code carries.
+codegen = ["gotranx>=2.1"]
 # `griffe` reads the source for the API reference without importing it, so generating the
 # reference needs none of the package's runtime dependencies. >=2 for `Module.exports`, which
 # is what honours a module's `__all__`.

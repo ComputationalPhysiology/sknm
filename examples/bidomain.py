@@ -375,7 +375,7 @@ def gap_junction_draws() -> npt.NDArray[np.float64]:
     Committed under `data/`, for the same reason the beta cell draws are: the published
     figures are drawn with these numbers and any other set moves the curves.
 
-    There are 1600 of them, one per cell, where the network model's 1560 are one per
+    There are 1600 of them, one per cell, where the network model's 3120 are one per
     connection. The two describe the same tissue and are not interchangeable.
 
     Only the x file is committed. The reference loads a y file as well and then reads it

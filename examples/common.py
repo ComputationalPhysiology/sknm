@@ -478,9 +478,10 @@ class ResultCache:
     One file per script and sample, holding a label for every point and the value measured
     there. It is written after each point, so an interrupted sweep resumes where it stopped.
 
-    The key is the parameters of a run, which is everything except the code that ran them: a
-    cache cannot tell that the library has changed underneath it. Delete `CACHE_DIR`, or set
-    ``SKNM_EXAMPLES_NO_CACHE``, after changing anything `sknm` computes.
+    The key is the parameters of a run, and the file as a whole is discarded when it was written
+    by another `sknm.__version__`. That still misses a change to the code under the same version,
+    as with an editable install: delete `CACHE_DIR`, or set ``SKNM_EXAMPLES_NO_CACHE``, after
+    changing anything `sknm` computes.
 
     Parameters
     ----------
