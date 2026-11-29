@@ -1,12 +1,12 @@
 ---
 name: sknm-simulation
-description: Set up, run and check cell-based electrophysiology simulations with sknm, the Kirchhoff network models (KNM, SKNM and SKNM(u_e=0)) in which every cell has its own membrane potential and cells couple through gap junctions. Builds cell networks (preset hiPSC-cardiomyocyte and pancreatic beta-cell sheets, strands, custom graphs), chooses a membrane model (bundled, from odezoo, or the user's own gotranx .ode), sets stimuli and gap junction conductances with units, records activation times, conduction velocity and upstroke velocity, reproduces the paper's figures, and compares with the continuum monodomain/bidomain models through fenicsx-beat. Use when the user wants cell-resolved tissue simulations, gap junction or anisotropy studies, conduction velocity in a small network of cells, beta-cell (islet) wave propagation, or a comparison of SKNM against KNM or a continuum model.
+description: Set up, run and check cell-based electrophysiology simulations with sknm, the Kirchhoff network models (KNM, SKNM and SKNM(u_e=0)) in which every cell has its own membrane potential and cells couple through gap junctions. Builds cell networks (preset hiPSC-cardiomyocyte and pancreatic beta-cell sheets, strands, custom graphs), chooses a membrane model (bundled, from odezoo, or the user's own gotranx .ode), sets stimuli and gap junction conductances with units, records activation times, conduction velocity and maximal upstroke velocity, reproduces the paper's figures, and compares with the continuum monodomain/bidomain models through fenicsx-beat. Use when the user wants cell-resolved tissue simulations, gap junction or anisotropy studies, conduction velocity in a small network of cells, beta-cell (islet) wave propagation, or a comparison of SKNM against KNM or a continuum model.
 ---
 
 # Cell-network electrophysiology with sknm
 
-sknm simulates tissue as a **cell network**: each cell is one unknown membrane potential (never
-resolved internally), joined to its neighbours by **connections** that carry a gap junction
+sknm simulates excitable cells as a **cell network**: each cell is one unknown membrane potential
+(never resolved internally), joined to its neighbours by **connections** that carry a gap junction
 conductance. Three model **variants** solve the same network:
 
 - **KNM** (Kirchhoff Network Model): the membrane potential and the extracellular potential are
@@ -34,7 +34,8 @@ Reference files (read when a step needs them):
   junction variation, model variants, solvers
 - [membrane.md](membrane.md) — the bundled membrane models, stimuli, your own or an odezoo model
   through gotranx, the membrane scheme and time step
-- [measuring.md](measuring.md) — activation times, conduction velocity, upstroke velocity, traces
+- [measuring.md](measuring.md) — activation times, conduction velocity, maximal upstroke velocity,
+  traces
 - [examples.md](examples.md) — the paper's figure scripts, their environment variables and cache
 - [continuum.md](continuum.md) — comparing with monodomain/bidomain through fenicsx-beat
 - [gotchas.md](gotchas.md) — things that go wrong, and settings that work better
@@ -49,8 +50,9 @@ python -c "from sknm import presets, analysis; print(presets.hipsc_sheet, analys
 - **Version.** This skill describes sknm 0.1. What counts is whether the second command works (an
   editable install can report an old `__version__`). If `import sknm` fails, see
   [install.md](install.md).
-- Later, check only what the plan needs: gotranx for the user's own membrane model
-  (`python -c "import gotranx"`), odezoo for a published one, matplotlib for the example figures,
+- Later, check only what the plan needs: gotranx ≥ 2.1 for the user's own membrane model, ≥ 2.10
+  for another scheme (`python -c "import gotranx; print(gotranx.__version__)"`), odezoo for a
+  published one, matplotlib for the example figures,
   and dolfinx plus fenicsx-beat ≥ 0.6 for a continuum comparison
   (`python -c "import dolfinx, beat; print(hasattr(beat, 'BidomainModel'))"`, normally inside a
   dolfinx container).
@@ -74,9 +76,11 @@ not change what you propose. Topics, in order:
    of their own size (`sheet`, `chain`), or an arbitrary graph (`from_edges`); size; anisotropy
    (cell length-to-width ratio α); extracellular volume fraction δe; gap junction conductance
    `Gg`, and whether it varies between connections (γ). See [networks.md](networks.md).
-4. **Model variant** — SKNM (default), KNM, SKNM(uₑ=0), or several for a comparison.
-5. **What to measure** — conduction velocity, activation times, upstroke velocity, traces of the
-   membrane potential, of the extracellular potential (KNM only) or of a membrane state. See
+4. **Model variant** — SKNM (default), KNM, SKNM(uₑ=0), or several for a comparison. On a
+   uniform sheet of square cells (γ = 0, α = 1) KNM and SKNM agree, so confirm SKNM there rather
+   than ask.
+5. **What to measure** — conduction velocity, activation times, maximal upstroke velocity, traces
+   of the membrane potential, of the extracellular potential (KNM only) or of a membrane state. See
    [measuring.md](measuring.md).
 6. **Scale** — one run or a sweep, network size, simulated time; and, for a continuum comparison,
    whether dolfinx and fenicsx-beat are available.
@@ -85,20 +89,25 @@ not change what you propose. Topics, in order:
 
 Present **2–3 approaches with trade-offs and a recommendation**. Typical axes:
 
-- **Variant**: on a uniform sheet KNM and SKNM give the same velocity (3.738 cm/s on the preset
-  40×40 hiPSC sheet, about 3 s each), so SKNM is enough there. With varied gap junctions and a
-  small extracellular fraction they differ (γ = 1, δe = 0.02: KNM 2.94, SKNM 2.75 cm/s): run KNM
-  as the reference, or both. SKNM(uₑ=0) is for comparison (3.80 and 3.30 cm/s in those two cases).
-  Only KNM has an extracellular potential to record.
+- **Variant**: on a uniform sheet of square cells KNM and SKNM give the same velocity (3.738 cm/s
+  on the preset 40×40 hiPSC sheet, 2–3 s each), so SKNM is enough there. They part as the
+  conductance misfit grows: with elongated cells (preset sheet, γ = 0: equal at α = 1.5, SKNM
+  −0.2 % at α = 2, −1.3 % at α = 4, where KNM gives 8.25 and SKNM 8.14 cm/s) and with varied gap
+  junctions and a small extracellular fraction (γ = 1, δe = 0.02: KNM 2.94, SKNM 2.75 cm/s). Run
+  KNM as the reference there, or both. SKNM(uₑ=0) is for comparison (3.80 and 3.30 cm/s on the
+  uniform sheet and at γ = 1, δe = 0.02). Only KNM has an extracellular potential to record.
 - **Network**: a preset (the paper's geometry, stimulus and conduction path, known results) vs a
   hand-built network (the user's geometry; stimulus, path and threshold must be chosen).
 - **Membrane scheme** (only when accuracy at a given `dt` matters, [membrane.md](membrane.md)): the
-  bundled `generalized_rush_larsen` (stable, the paper's scheme; −0.7 % in velocity at 0.02 ms)
-  vs `hybrid_rush_larsen_2` with the stiff calcium state added (−0.14 % at 0.02 ms, about 1.5×
-  the cost). Plain `rush_larsen_2` blows up for the hiPSC model at `dt` ≥ 0.01 ms.
+  bundled `generalized_rush_larsen` (stable, reproduces the paper's first-order Rush–Larsen step;
+  −0.7 % in velocity at 0.02 ms) vs `hybrid_rush_larsen_2` with the stiff calcium state added
+  (−0.14 % at 0.02 ms, about 1.5× the cost; needs a checkout and gotranx ≥ 2.10, and its numbers
+  are no longer comparable with the paper's convergence study, Tables S1 and S4). Plain
+  `rush_larsen_2` blows up for the hiPSC model at `dt` ≥ 0.01 ms.
 - **Linear solver**: `"direct"` (default, factorized once) vs `"cg"`/`"bicgstab"` for networks too
   large to factorize. CG was slower than direct for KNM on 40×40 (8.8 s vs 2.6 s).
-- **Continuum comparison**: one point (40×40 monodomain: about 25 s) vs a figure's sweep (hours).
+- **Continuum comparison**: one point (40×40 monodomain: about 25 s, bidomain about 30 s) vs a
+  figure's sweep (hours).
 
 Then **summarise the plan** in a few lines (network, membrane model and scheme, variant, `dt`,
 stimulus, what is recorded, run time) and get an explicit yes before writing code.
@@ -149,27 +158,35 @@ print(velocity.m_as("cm/s"))
    (`numpy.isfinite(sim.states).all()`). A preset run reproduces the README: 3.73 cm/s for the
    hiPSC sheet (the run prints 3.738), 0.0243 cm/s for the β sheet.
 2. **The time step.** Run once more at `dt/2` and compare what the user cares about (velocity,
-   activation time). With the bundled scheme, velocity converges at first order, so the error at
-   `dt` is about **twice** the change from `dt` to `dt/2`, and the velocity rises as `dt` shrinks
-   (hiPSC sheet: +0.28 % from 0.02 to 0.01 ms; error at 0.02 ms −0.7 % against a fine
-   reference). Accept the `dt` if that error is small against the effect being measured; the
-   paper accepts 0.02 ms.
+   activation time). With the bundled scheme, velocity converges at about first order and rises
+   as `dt` shrinks, so the error at `dt` is at least **twice** the change from `dt` to `dt/2`
+   (hiPSC sheet, α = 1: +0.28 % from 0.02 to 0.01 ms, error at 0.02 ms −0.7 % against a fine
+   reference, 2.5 times the change; α = 4: +0.57 %, so −1.1 to −1.4 %). Accept the `dt` if
+   that error is small against the effect being measured. The paper accepts 0.02 ms: its
+   convergence study keeps the conduction velocity and maximal upstroke velocity errors together
+   below 2 %.
 3. **The physics.** A velocity in the expected range (hiPSC sheets a few cm/s, β sheets
-   hundredths of a cm/s), the wave leaving the stimulated cells, and for a hand-built network a
-   conduction path whose distance matches the cell size. Expected trends: velocity roughly as
-   √`Gg` (preset hiPSC sheet: 3.74, 2.60 and 1.88 cm/s at 1, ½ and ¼ of
-   `presets.GAP_JUNCTION_CONDUCTANCE`), faster along elongated cells (α = 4: 8.14 cm/s).
+   hundredths of a cm/s); the wave leaving the stimulated cells (on a `sheet`,
+   `recorder.activation_time.reshape(ny, nx)[ny // 2]` rises steadily with the column away from
+   the stimulus); and for a hand-built network a conduction path whose distance matches the cell
+   size. Expected trends: velocity roughly as √`Gg` (preset hiPSC sheet: 3.74, 2.60 and
+   1.88 cm/s at 1, ½ and ¼ of `presets.GAP_JUNCTION_CONDUCTANCE`), faster along elongated cells
+   (α = 4: SKNM 8.14, KNM 8.25 cm/s). Arrival *times* are not monotonic in `Gg`: weaker coupling
+   draws less current from the stimulated cells, so the wave starts sooner (far end of the
+   preset path at 36.9, 30.4 and 34.4 ms for 1, ½ and ¼ of `Gg`). That is not a bug; the
+   velocity is the difference of two activation times.
 4. **Hand over**: the script, the run time, the numbers with the `dt` they were checked at and
    the estimated time-step error, the variant and membrane scheme, the gap junction draws (seed)
    if any, and what to change for the next study. For a comparison (variants, or SKNM against a
    continuum model), give the relative difference with its sign and say how much of it is
-   discretization ([continuum.md](continuum.md)).
+   discretization: extrapolate in `dt`, or compare at equal `dt` and say so
+   ([continuum.md](continuum.md)).
 
 ## Related skills
 
 - **gotranx-odes** — generating your own membrane model's code, choosing a scheme; otherwise see
   https://finsberg.github.io/gotranx.
-- **odezoo-models** — finding and fetching a published cell model; otherwise see
+- **odezoo-models** — finding and fetching a published membrane model; otherwise see
   https://computationalphysiology.github.io/odezoo.
 - **beat-simulation** — the continuum monodomain/bidomain models in fenicsx-beat; otherwise see
   https://finsberg.github.io/fenicsx-beat.

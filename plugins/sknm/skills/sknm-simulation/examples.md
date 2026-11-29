@@ -49,24 +49,29 @@ Remove-Item Env:SKNM_EXAMPLES_FULL
 
 ## Cache
 
-Results are cached under `examples/results/`, keyed on the parameters of each run. The key does
-not include sknm's version or code: after changing sknm (or pulling a new version), set
-`SKNM_EXAMPLES_NO_CACHE=1` or delete the folder, or the figure shows old numbers.
+Results are cached under `examples/results/`, keyed on the parameters of each run and on
+`sknm.__version__`. A new release therefore clears the cache, but a change to sknm's code under the
+same version (an editable install, a local branch) does not: set `SKNM_EXAMPLES_NO_CACHE=1` or
+delete the folder after one, or the figure shows old numbers.
 
 ## How close to the paper
 
-- Every plotted point is computed on the paper's 40×40 (or 15×15) sheet at its 0.02 ms step.
-- The cardiac figures draw their own gap junction variation from a fixed seed, not the paper's
-  random numbers: the velocity moves by about 2 %, so curves sit very close to the published ones
-  rather than on top of them.
+- Every plotted point is computed on the paper's 40×40 (or 15×15) sheet at the paper's step:
+  0.02 ms for the network figures, 0.01 ms (and 8 µm elements, finer than the paper's 10 µm) for
+  the continuum figures 6–9.
+- The network cardiac figures draw their own gap junction variation from a fixed seed (one draw
+  per connection), not the paper's random numbers: the velocity moves by about 2 %, so curves sit
+  very close to the published ones rather than on top of them. The continuum figures read the
+  reference's own 1600 per-cell draws from `examples/data/`.
 - The β figures read the authors' own 420 draws from `examples/data/`, because on 15×15 cells the
   draws move the velocity by about 20 % at γ = 1.
 - No number the test suite asserts depends on the draws: every published target is at γ = 0.
 
 ## Cost
 
-The network scripts take about a minute each at the reduced sample (the README's figure for
-fig03). One continuum point on the 40×40 sheet takes about half a minute (monodomain 25 s,
-bidomain 29 s here); the continuum scripts sweep many points and run for hours, so for a quick
-comparison compute single points ([continuum.md](continuum.md)) and ask before starting a full
+`fig03_anisotropy.py` takes about a minute at the reduced sample (the README's figure); the other
+network scripts are of the same order or longer (fig04 and fig05 run several variants per point).
+One continuum point on the 40×40 sheet takes about half a minute (monodomain 25 s, bidomain 30 s
+here, at α = 1 as at α = 4); the continuum scripts sweep many points and run for hours, so for a
+quick comparison compute single points ([continuum.md](continuum.md)) and ask before starting a full
 sweep.

@@ -17,14 +17,15 @@ cd sknm
 python -m pip install -e ".[examples]"
 ```
 
-Extras: `test` (pytest, pytest-cov, griffe), `examples` (matplotlib), `codegen` (gotranx, only to regenerate
-membrane model code), `docs`, `dev`.
+Extras: `test` (pytest, pytest-cov, griffe, and gotranx on Python ≥ 3.12), `examples`
+(matplotlib), `codegen` (gotranx ≥ 2.1, only to regenerate membrane model code), `docs` (mystmd,
+jupytext and what the documentation site needs), `dev`, `all`.
 
 Optional pieces, by what the plan needs:
 
 | Need | Install | Check |
 |---|---|---|
-| Your own or an odezoo membrane model | `python -m pip install gotranx` (and `odezoo`) | `python -c "import gotranx"` |
+| Your own or an odezoo membrane model | `python -m pip install "gotranx>=2.1"` (and `odezoo`); ≥ 2.10 for `rush_larsen_2` and `hybrid_rush_larsen_2` (Python ≥ 3.12) | `python -c "import gotranx; print(gotranx.__version__)"` |
 | The paper's figures | the `examples` extra, from a checkout | `python examples/fig03_anisotropy.py` |
 | A continuum comparison | dolfinx (a container image or conda, not pip) and `python -m pip install "fenicsx-beat>=0.6"` | `python -c "import dolfinx, beat; print(hasattr(beat, 'BidomainModel'))"` |
 

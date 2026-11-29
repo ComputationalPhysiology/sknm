@@ -15,7 +15,7 @@ network then solves for the membrane potential (Godunov splitting, the only spli
 | Voltage equation | `dV/dt = -I_tot`, no capacitance | `dv/dt = -I / Cm`, Cm = 5300 fF | dimensionless |
 | Build it with | `from_gotranx(base_model_IM)` | `presets.beta_membrane_model()` | `fitzhugh_nagumo()` |
 | Stimulus parameter | `stim_amplitude` (injected current; the preset uses 20) | `gkatpbar` (K-ATP conductance, halved to stimulate: 500 → 250) | `stim_amplitude` |
-| Threshold | −20 mV | −50 mV (its action potential peaks near −19.5 mV) | choose one |
+| Threshold | −20 mV | −50 mV (the propagating action potential peaks near −28 mV) | choose one |
 
 Import them from `sknm.membrane`. The generated code is committed and contains only the
 `generalized_rush_larsen` scheme; the `.ode` sources (`base_model_IM.ode`, `PBM.ode`) are in the
@@ -51,14 +51,16 @@ stimulus start, duration and period.
    odezoo fetch tentusscher_2006_epi -o models/
    gotranx cellml2ode models/tentusscher_2006_epi.cellml -o models/tentusscher_2006_epi.ode
    ```
-2. Generate numpy code with the scheme `from_gotranx` will call:
+2. Generate numpy code with the scheme `from_gotranx` will call (gotranx ≥ 2.1: older releases
+   linearise `generalized_rush_larsen` less deeply, and the hiPSC model then blows up at 0.02 ms):
 
    ```bash
    gotranx ode2py models/tentusscher_2006_epi.ode --scheme generalized_rush_larsen -o tp06_epi.py
    ```
 
    `tools/generate_membrane_models.py` regenerates only the two bundled models (its list of
-   sources is fixed), despite what some docstrings say.
+   sources and its scheme are fixed), although some docstrings and the `ValueError` that
+   `from_gotranx` raises for a missing scheme point you to it.
 3. Import the module and wrap it:
 
    ```python
@@ -87,22 +89,26 @@ stimulus start, duration and period.
 ## Membrane scheme and time step
 
 The membrane model steps with the simulation's `dt` (no substeps). The paper's `dt` is 0.02 ms;
-its convergence study justifies that step for `generalized_rush_larsen` under Godunov splitting.
+its convergence study (Tables S1 and S4) justifies that step for a first-order Rush–Larsen
+membrane step under operator splitting, which the bundled `generalized_rush_larsen` reproduces.
+Another scheme gives numbers that are no longer comparable with those tables.
 Measured on the preset sheets against a reference at a much smaller `dt`:
 
 | hiPSC sheet, velocity error | 0.04 ms | 0.02 ms | 0.01 ms | 0.005 ms |
 |---|---|---|---|---|
 | `generalized_rush_larsen` (bundled) | −1.6 % | −0.7 % | −0.4 % | −0.2 % |
-| `hybrid_rush_larsen_2`, stiff = gating states + `csl` | −0.5 % | −0.14 % | −0.05 % | |
+| `hybrid_rush_larsen_2`, stiff = gating states + `csl` | −0.5 % | −0.14 % | −0.05 % | −0.05 % |
 | `rush_larsen_2` | non-finite | non-finite | non-finite | −0.05 % |
 
 - `rush_larsen_2` steps every state that is not a gate with an explicit step. In
   `base_model_IM` that includes `csl` (calcium in a small subsarcolemmal volume), which is stiff:
   `csl` and `V_m` become non-finite within the first milliseconds at any `dt` ≥ 0.01 ms, in a
   single cell as on the sheet.
-- `hybrid_rush_larsen_2` with the detected gating states **plus `csl`** is stable down to at least
-  0.04 ms and five times more accurate than the bundled scheme at 0.02 ms, for about 1.5× the
-  cost (3.8 s vs 2.5 s). Generate it from `base_model_IM.ode` (in a checkout):
+- `hybrid_rush_larsen_2` with the detected gating states **plus `csl`** is stable for every `dt`
+  up to at least 0.04 ms and five times more accurate than the bundled scheme at 0.02 ms, for
+  about 1.5× the cost (3.8 s vs 2.5 s). With the gating states alone it blows up exactly like
+  `rush_larsen_2`: `csl` is the whole fix. Generate it from `base_model_IM.ode` (in a checkout,
+  gotranx ≥ 2.10, the first release with these schemes and `gating_states`):
 
   ```python
   import gotranx

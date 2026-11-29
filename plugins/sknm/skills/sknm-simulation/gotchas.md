@@ -1,7 +1,8 @@
 # Gotchas
 
 Each entry: what happens, why, what to do instead. The comment under each says how it was
-checked (sknm 0.1.1, gotranx 2.11, dolfinx 0.11 with fenicsx-beat, Linux).
+checked (sknm 0.1.1, gotranx 2.11, dolfinx 0.11 with fenicsx-beat 0.6, Linux): what was run, or
+which source was read where nothing was run.
 
 ## A bare number is refused
 
@@ -27,14 +28,14 @@ generated module's `init_parameter_values`).
 
 **What happens:** `conduction_velocity` raises `ValueError: cell ... did not reach the
 threshold`, or all cells activate at the same time.
-**Why:** `ActivationRecorder` has no default threshold, and the right one depends on the cell: a
-β action potential peaks near −19.5 mV, so the cardiac −20 mV never activates it. A CellML model's
-own stimulus, left at its default amplitude, fires in every cell (ten Tusscher 2006: all 400 cells
-of a 40×10 sheet at 10.9 ms).
+**Why:** `ActivationRecorder` has no default threshold, and the right one depends on the cell: the β
+action potential peaks near −28 mV away from the stimulated cells (−19.5 mV in them), so the cardiac
+−20 mV never activates the path. A CellML model's own stimulus, left at its default amplitude, fires
+in every cell (ten Tusscher 2006: all 400 cells of a 40×10 sheet at 10.9 ms).
 **Do instead:** `presets.HIPSC_THRESHOLD` / `presets.BETA_THRESHOLD`, or a value between rest and
 peak for another model; set the model's stimulus amplitude to zero except on the stimulated
 cells. In a sweep, catch the `ValueError` and record a conduction block.
-<!-- verified: ValueError from conduction_velocity when the path end never activated (rush_larsen_2 runs); TP06 epi from odezoo in a 40x10 sheet with the default stimulus -->
+<!-- verified: ValueError from conduction_velocity when the path end never activated (rush_larsen_2 runs); preset 15x15 beta sheet, peak v at beta_centre_cell -28.5 mV and at the path end -27.3 mV, -19.5 mV in the stimulated cells; TP06 epi from odezoo in a 40x10 sheet with the default stimulus -->
 
 ## A capacitance mismatch: refused, or silently the wrong speed
 
@@ -47,7 +48,7 @@ capacitance (`from_gotranx(..., capacitance=...)`).
 `membrane_area` or `Cm` (the error message gives the `Cm` to use). Models in currents per
 capacitance (`base_model_IM`, ten Tusscher) have nothing to declare. Use
 `check_capacitance=False` only for a deliberate mismatch.
-<!-- verified: src/sknm/simulation.py _check_capacitance (skips when capacitance is None); presets.beta_membrane_model declares 5300 fF -->
+<!-- verified: preset 15x15 beta sheet rebuilt with twice its Cm: beta_membrane_model() refused with the ValueError above, naming the Cm to use; from_gotranx(PBM, v_name="v") without a capacitance ran at 0.0155 cm/s against 0.0243 -->
 
 ## `rush_larsen_2` blows up for the hiPSC model
 
@@ -57,34 +58,36 @@ capacitance (`base_model_IM`, ten Tusscher) have nothing to declare. Use
 includes `csl`, the calcium of a small subsarcolemmal volume, which is stiff. `csl` and `V_m` go
 non-finite first.
 **Do instead:** keep the bundled `generalized_rush_larsen` (stable, −0.7 % velocity at 0.02 ms),
-or, for accuracy, `hybrid_rush_larsen_2` with the detected gating states plus `csl` (stable to
-0.04 ms, −0.14 % at 0.02 ms, 1.5× the cost) — see [membrane.md](membrane.md). For any model, try a
+or, for accuracy, `hybrid_rush_larsen_2` with the detected gating states plus `csl` (stable up
+to 0.04 ms, −0.14 % at 0.02 ms, 1.5× the cost, gotranx ≥ 2.10; not comparable with the paper's
+Tables S1 and S4) — see [membrane.md](membrane.md). For any model, try a
 new scheme in one cell at the planned `dt` first. On the β sheet `rush_larsen_2` is fine.
-<!-- verified: base_model_IM.ode regenerated with gotranx 2.11; preset 40x40 SKNM sheet at dt 0.04..0.005 per scheme against rush_larsen_2 at dt 0.001 (3.7647 cm/s); single cell, first non-finite at t = 0.16 ms (dt 0.02) and 2.5 ms (dt 0.01), states csl and V_m; beta 15x15 sheet against rush_larsen_2 at dt 0.0025 -->
+<!-- verified: base_model_IM.ode regenerated with gotranx 2.11; preset 40x40 SKNM sheet at dt 0.04..0.005 per scheme against rush_larsen_2 at dt 0.001 (3.7647 cm/s); single cell with stim_amplitude 20, first non-finite at t = 0.16 ms (dt 0.02) and 2.5 ms (dt 0.01; 2.27 ms with the model's default stimulus), states csl and V_m; hybrid_rush_larsen_2 with the gating states alone fails the same way; beta 15x15 sheet against rush_larsen_2 at dt 0.0025 -->
 
 ## `splitting="strang"` raises
 
 **What happens:** `NotImplementedError: only Godunov splitting is implemented ...`.
 **Why:** Strang splitting would take two membrane half-steps per step, doubling the dominant cost,
-and the paper's convergence study (Tables S1 and S4) justifies its time step for Godunov
-splitting with a Rush–Larsen membrane step.
+and the paper's convergence study (Tables S1 and S4) justifies its time step for operator
+splitting with a first-order Rush–Larsen membrane step, which sknm implements as Godunov.
 **Do instead:** Godunov (the default), and a smaller `dt` or a more accurate membrane scheme
 ([membrane.md](membrane.md)) when the error matters.
-<!-- verified: src/sknm/simulation.py _check_splitting -->
+<!-- verified: Simulation(..., splitting="strang") raised the NotImplementedError above -->
 
 ## Your own `.ode`: the wrong tool, scheme or voltage name
 
 **What happens:** `tools/generate_membrane_models.py` ignores your file; `from_gotranx` raises
 `ValueError` (no function named after the scheme) or `KeyError: 'V_m'`.
-**Why:** the tool regenerates only the two bundled models (its list of sources is fixed, although
-some docstrings suggest otherwise); `from_gotranx` calls the function named by `scheme=`
+**Why:** the tool regenerates only the two bundled models with the bundled scheme (both are
+fixed, although some docstrings, and the `ValueError` for a missing scheme, point you to it);
+`from_gotranx` calls the function named by `scheme=`
 (default `generalized_rush_larsen`) and looks up `v_name` (default `V_m`).
 **Do instead:** `gotranx ode2py my_model.ode --scheme generalized_rush_larsen -o my_model.py`,
 import it, and pass `v_name=` (and `scheme=` if you generated another scheme). Read the `.ode`
 file: a model whose `V_m` is not the membrane potential would be followed silently.
-<!-- verified: tools/generate_membrane_models.py SOURCES; sknm.membrane and from_gotranx docstrings; from_gotranx(tp06_epi) raised KeyError 'V_m' -->
+<!-- verified: tools/generate_membrane_models.py SOURCES and scheme (read); from_gotranx(base_model_IM, scheme="rush_larsen_2") raised ValueError naming the tool; odezoo fetch + gotranx cellml2ode + ode2py for tentusscher_2006_epi, from_gotranx(tp06_epi) raised KeyError 'V_m', v_name="V" ran -->
 
-## The velocity depends on the sheet, not only on the tissue
+## The velocity depends on the sheet, not only on the cells
 
 **What happens:** a hand-built sheet gives a very different velocity from the paper's, or
 `ValueError: measuring between columns 9 and 34 needs a sheet at least 35 cells wide`.
@@ -92,10 +95,10 @@ file: a model whose `V_m` is not the membrane potential would be followed silent
 up near the far edge and is not planar when the stimulus covers most of a short edge (hiPSC model:
 3.738 cm/s on the preset 40×40 path, 3.99 cm/s on columns 20 → 34, 4.10 on a 60×20 sheet,
 7.27 on a 20×20 sheet between columns 9 and 19). A path built for one α used with a sheet of
-another gives a velocity out by up to a factor of two.
+another gives a velocity out by the ratio of the cell lengths (2.5× between α = 1 and α = 4).
 **Do instead:** keep the path several cells from the stimulus and from the far edge, build a
 `ConductionPath` yourself for another size, and pass the same `alpha` to the sheet and the path.
-<!-- verified: presets._conduction_path ValueError; SKNM runs on 12x12, 20x20, 40x40, 60x20 sheets with hand-built paths; ConductionPath docstring for the alpha mismatch -->
+<!-- verified: hipsc_conduction_path(34, 40) raised the ValueError, 35 worked; SKNM runs on 20x20, 40x40, 60x20 sheets with hand-built paths; alpha 4 sheet with the alpha 1 path 3.257 against 8.143 cm/s, alpha 1 sheet with the alpha 4 path 9.346 against 3.738 -->
 
 ## `run(t_end)` is an end time, not a duration
 
@@ -112,15 +115,17 @@ another gives a velocity out by up to a factor of two.
 **Why:** SKNM eliminates the extracellular potential rather than solving for it; and the first
 sample is taken before any solve.
 **Do instead:** run `Variant.KNM` to get uₑ, and skip the first sample.
-<!-- verified: record=("v", "u_e") for each variant on a 6x6 sheet; Result.u_e docstring -->
+<!-- verified: record=("v", "u_e") for each variant on a 6x6 sheet: None under SKNM, first sample nan under KNM and SKNM(u_e=0) -->
 
 ## The example figures show old numbers
 
-**What happens:** after changing sknm, a figure script prints the same numbers as before.
-**Why:** `examples/results/` is keyed on the run's parameters, not on sknm's version or code.
+**What happens:** after changing sknm's code, a figure script prints the same numbers as before.
+**Why:** `examples/results/` is keyed on the run's parameters and on `sknm.__version__`, not on the
+code: a new release clears it, but an edit under the same version (an editable install, a local
+branch) does not.
 **Do instead:** `SKNM_EXAMPLES_NO_CACHE=1`, or delete `examples/results/`. A reduced sample (every
 other point) is the default; `SKNM_EXAMPLES_FULL=1` runs the paper's whole sample.
-<!-- verified: README Examples section; examples/common.py options; fig03 reduced, no cache: 55 s -->
+<!-- verified: examples/common.py ResultCache (read: the stored spec holds the cache format and sknm.__version__, and a file with another spec is discarded); fig03 reduced, no cache: 55 s -->
 
 ## Results with gap junction variation depend on the draws
 
@@ -129,16 +134,17 @@ other point) is the default; `SKNM_EXAMPLES_FULL=1` runs the paper's whole sampl
 about 20 % on the 15×15 β sheet at γ = 1.
 **Do instead:** make the draws once and reuse them across γ and variants; report the seed; run
 several seeds before drawing a conclusion from one γ.
-<!-- verified: README; presets.vary_conductances docstring; KNM/SKNM at gamma 1, delta_e 0.02, seeds 0 and 1: 2.937/2.933 and 2.755/2.747 cm/s -->
+<!-- verified: KNM/SKNM at gamma 1, delta_e 0.02, seeds 0 and 1: 2.937/2.933 and 2.755/2.747 cm/s; the 20 % on the beta sheet is the README's figure, not rerun -->
 
-## dolfinx disappears in the container, and the continuum script says nothing failed
+## dolfinx disappears, and the continuum script says nothing failed
 
 **What happens:** `ModuleNotFoundError: No module named 'dolfinx'`, or a continuum figure script
 prints that dolfinx is missing and exits with code 0, writing nothing.
-**Why:** the dolfinx containers find dolfinx through `PYTHONPATH`; `PYTHONPATH=examples python ...`
-replaces it. The figure scripts exit with 0 on a missing dependency on purpose.
+**Why:** the official dolfinx containers, and environments built on them, find dolfinx through
+`PYTHONPATH`; `PYTHONPATH=examples python ...` replaces it. The figure scripts exit with 0 on a
+missing dependency on purpose.
 **Do instead:** `export PYTHONPATH="$PWD/examples:$PYTHONPATH"`; check that the figure was written.
-<!-- verified: PYTHONPATH=. made bidomain._AVAILABLE False in the dolfinx container; bidomain.require raises SystemExit(0) -->
+<!-- verified: in a venv that finds dolfinx 0.11 through PYTHONPATH, PYTHONPATH=examples gave ModuleNotFoundError and bidomain.available() False, prepending gave True; fig07 with dolfinx missing printed the requirement and exited 0 -->
 
 ## The `.ode` sources and the examples are not in the pip package
 
@@ -146,4 +152,4 @@ replaces it. The figure scripts exit with 0 on a missing dependency on purpose.
 **Why:** the wheel contains `src/sknm` only (with the generated membrane code).
 **Do instead:** clone the repository for the figure scripts, the tools, or to regenerate a bundled
 model with another scheme.
-<!-- verified: pyproject.toml [tool.hatch.build.targets.wheel] packages = ["src/sknm"] -->
+<!-- verified: built the wheel: sknm/** (with membrane/base_model_IM.py and PBM.py) and dist-info only; no .ode, examples or tools -->

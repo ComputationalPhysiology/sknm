@@ -1,4 +1,4 @@
-# Measuring: activation, conduction velocity, upstroke, traces
+# Measuring: activation, conduction velocity, maximal upstroke velocity, traces
 
 ## Activation times and conduction velocity
 
@@ -18,11 +18,11 @@ recorder.max_upstroke_velocity[presets.hipsc_centre_cell(nx, ny)]  # V/s
 ```
 
 - `ActivationRecorder` is a callback: it watches every step and records, for each cell, the first
-  time its membrane potential crosses `threshold` upwards and its largest upstroke velocity.
+  time its membrane potential crosses `threshold` upwards and its maximal upstroke velocity.
 - **`threshold` has no default.** Use `presets.HIPSC_THRESHOLD` (−20 mV) or
   `presets.BETA_THRESHOLD` (−50 mV); for another model, a value well above rest and below the
-  action potential's peak. The cardiac threshold never activates a β cell, whose action potential
-  peaks near −19.5 mV.
+  action potential's peak. The cardiac threshold never activates a β cell: the propagating action
+  potential peaks near −28 mV (−19.5 mV only in the stimulated cells).
 - `stop_when_activated` takes a cell index (or several): the run stops when they have activated,
   instead of at `t_end`. On the preset hiPSC sheet the far end of the path activates at about
   37 ms of the 50.
