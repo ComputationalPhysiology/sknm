@@ -57,7 +57,16 @@ jobs:
       # rather than the version, but pinning the floor gives a clearer failure than a skip.
       # `examples` as well as `test`: these tests import `examples/bidomain.py`, whose
       # neighbours pull in matplotlib.
-      - run: python3 -m pip install --break-system-packages -e ".[test,examples]" "fenicsx-beat>=0.6"
+      - name: Install h5py with MPI support
+        run: |
+          python3 -m pip install pkgconfig
+          HDF5_MPI=ON HDF5_PKGCONFIG_NAME="hdf5" python3 -m pip install h5py --no-build-isolation --no-binary=h5py
+
+      - name: Install package
+        run: |
+          python3 -m pip install scifem --no-build-isolation
+
+      - run: python3 -m pip install -e ".[test,examples]" "fenicsx-beat>=0.6"
       - run: python3 -m pytest tests/test_bidomain.py -v
 
   # The documentation site, which is also how the network and beta example scripts are
@@ -162,7 +171,19 @@ jobs:
       SKNM_EXAMPLES_OUTPUT_DIR: ${{ github.workspace }}/docs/figures
     steps:
       - uses: actions/checkout@v5
-      - run: python3 -m pip install --break-system-packages -e ".[examples]" "fenicsx-beat>=0.6"
+      - name: Install h5py with MPI support
+        run: |
+          python3 -m pip install pkgconfig
+          HDF5_MPI=ON HDF5_PKGCONFIG_NAME="hdf5" python3 -m pip install h5py --no-build-isolation --no-binary=h5py
+
+      - name: Install package
+        run: |
+          python3 -m pip install scifem --no-build-isolation
+
+      - name: Install development version of the package
+        run: |
+          python3 -m pip install -e ".[examples]" "fenicsx-beat>=0.6"
+          
       - name: Redraw the continuum figures
         run: |
           for script in examples/fig0[6-9]_*.py; do
