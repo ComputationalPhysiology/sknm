@@ -183,7 +183,7 @@ jobs:
       - name: Install development version of the package
         run: |
           python3 -m pip install -e ".[examples]" "fenicsx-beat>=0.6"
-          
+
       - name: Redraw the continuum figures
         run: |
           for script in examples/fig0[6-9]_*.py; do
