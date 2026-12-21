@@ -639,7 +639,8 @@ def build_model(setup: BidomainSetup, model: str, mesh: Any = None) -> Any:
     """
     mesh = build_mesh(setup) if mesh is None else mesh
     time = dolfinx.fem.Constant(mesh, 0.0)
-    parameters = {"theta": 1.0, "default_timestep": setup.dt}
+    parameters = beat.MonodomainModel.default_parameters("direct")
+    parameters.update({"theta": 1.0, "default_timestep": setup.dt})
 
     if model == "monodomain":
         return beat.MonodomainModel(
