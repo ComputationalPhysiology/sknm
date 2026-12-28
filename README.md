@@ -9,7 +9,7 @@ junctions, resolved per cell rather than homogenized into a continuum. See
 [`CONTEXT.md`](CONTEXT.md) for the vocabulary this codebase uses.
 
 > Status: early development. The model, the solvers and the analysis are implemented, and the
-> scripts in [`examples/`](examples) reproduce the paper's figures for both of its cell types,
+> scripts in [`examples/`](https://github.com/ComputationalPhysiology/sknm/tree/main/examples) reproduce the paper's figures for both of its cell types,
 > hiPSC-derived cardiomyocytes and pancreatic β cells. The homogenized bidomain and monodomain
 > comparisons (Figures 6 to 9) are reproduced too, through `dolfinx` and `fenicsx-beat` rather
 > than in `sknm` itself: those four scripts need both installed and report what is missing when
@@ -96,7 +96,7 @@ print(analysis.conduction_velocity(recorder, path))
 
 ## Examples
 
-Each script in [`examples/`](examples) reproduces one of the paper's figures, writing it to
+Each script in [`examples/`](https://github.com/ComputationalPhysiology/sknm/tree/main/examples) reproduces one of the paper's figures, writing it to
 `examples/figures/` and printing the numbers it plotted.
 
 | Script | Reproduces |
