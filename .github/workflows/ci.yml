@@ -148,6 +148,12 @@ jobs:
           test "${pages}" -eq "${listed}" || {
             echo "${pages} pages, ${listed} of them in the table of contents"; exit 1; }
 
+      # MyST looks up every linked DOI on doi.org unless docs/references.bib has an entry for
+      # it, and under `--strict` a lookup that times out fails the build. Checked after the
+      # pages are written, since a docstring can carry a DOI onto an API page.
+      - name: Check every linked DOI has a local BibTeX entry
+        run: python tools/check_doi_bibliography.py
+
       # `--strict` is what makes a failing page fail the job. Without it a notebook that
       # raised still builds a site, and the build reports success.
       - name: Build the site
